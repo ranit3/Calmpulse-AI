@@ -30,6 +30,8 @@ const connectionStatusText = document.getElementById("connectionStatusText");
 document.addEventListener("DOMContentLoaded", () => {
   fetchServerStatus();
   updateLiveVitals();
+  refreshArduinoPorts();
+  pollArduinoLatest();
 });
 
 // Check server status
@@ -374,4 +376,131 @@ function resetChat() {
   tempInput.value = currentTempUnit === "F" ? 98.6 : 37.0;
   symptomsInput.value = "";
   updateLiveVitals();
+}
+
+
+// --- Arduino Live Sensors Integration ---
+let arduinoPollTimer = null;
+let arduinoConnected = false;
+
+async function refreshArduinoPorts() {
+  const select = document.getElementById("arduinoPortSelect");
+  const badge = document.getElementById("arduinoStatusBadge");
+  if (!select) return;
+  try {
+    const res = await fetch("/api/arduino/ports");
+    const data = await res.json();
+    if (!data.serial_available) {
+      badge.textContent = "Install pyserial";
+      badge.className = "vital-badge badge-mild";
+      return;
+    }
+    const previous = select.value;
+    select.innerHTML = '<option value="">Select COM Port...</option>';
+    (data.ports || []).forEach((p) => {
+      const opt = document.createElement("option");
+      opt.value = p.device;
+      opt.textContent = p.description ? `${p.device} — ${p.description}` : p.device;
+      select.appendChild(opt);
+    });
+    if (previous) select.value = previous;
+  } catch (err) {
+    console.warn("Could not list Arduino ports:", err);
+  }
+}
+
+async function toggleArduinoConnection() {
+  const select = document.getElementById("arduinoPortSelect");
+  const btn = document.getElementById("arduinoConnectBtn");
+  const badge = document.getElementById("arduinoStatusBadge");
+
+  if (arduinoConnected) {
+    await fetch("/api/arduino/disconnect", { method: "POST" });
+    arduinoConnected = false;
+    if (arduinoPollTimer) clearInterval(arduinoPollTimer);
+    arduinoPollTimer = null;
+    btn.textContent = "Connect";
+    btn.classList.remove("connected");
+    badge.textContent = "Disconnected";
+    badge.className = "vital-badge badge-mild";
+    document.getElementById("arduinoReadouts").style.display = "none";
+    return;
+  }
+
+  const port = select.value;
+  if (!port) {
+    badge.textContent = "Pick a port first";
+    badge.className = "vital-badge badge-mild";
+    return;
+  }
+
+  try {
+    const res = await fetch("/api/arduino/connect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ port, baudrate: 9600 }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      badge.textContent = data.detail || "Connect failed";
+      badge.className = "vital-badge badge-alert";
+      return;
+    }
+    arduinoConnected = true;
+    btn.textContent = "Disconnect";
+    btn.classList.add("connected");
+    badge.textContent = `Connected (${port})`;
+    badge.className = "vital-badge";
+    document.getElementById("arduinoReadouts").style.display = "flex";
+    if (!arduinoPollTimer) {
+      arduinoPollTimer = setInterval(pollArduinoLatest, 1500);
+    }
+    pollArduinoLatest();
+  } catch (err) {
+    badge.textContent = "Connection error";
+    badge.className = "vital-badge badge-alert";
+  }
+}
+
+async function pollArduinoLatest() {
+  try {
+    const res = await fetch("/api/arduino/latest");
+    if (!res.ok) return;
+    const data = await res.json();
+
+    const btn = document.getElementById("arduinoConnectBtn");
+    const badge = document.getElementById("arduinoStatusBadge");
+    const readouts = document.getElementById("arduinoReadouts");
+    if (!btn || !badge) return;
+
+    if (data.connected) {
+      arduinoConnected = true;
+      btn.textContent = "Disconnect";
+      btn.classList.add("connected");
+      badge.textContent = `Live (${data.port})`;
+      badge.className = "vital-badge";
+      readouts.style.display = "flex";
+      if (!arduinoPollTimer) {
+        arduinoPollTimer = setInterval(pollArduinoLatest, 1500);
+      }
+
+      const latest = data.latest || {};
+      if (latest.temp_c !== undefined) {
+        document.getElementById("arduinoAnalogChip").textContent =
+          `Analog Temp: ${latest.temp_c}°C / ${latest.temp_f}°F`;
+
+        const autoSync = document.getElementById("arduinoAutoSync");
+        if (autoSync && autoSync.checked) {
+          tempInput.value = currentTempUnit === "F" ? latest.temp_f : latest.temp_c;
+          updateLiveVitals();
+        }
+      }
+      if (latest.dht_temp_c !== undefined && latest.dht_temp_c >= 0) {
+        document.getElementById("arduinoDhtChip").textContent =
+          `DHT11: ${latest.dht_temp_c}°C · ${latest.humidity}% RH`;
+      }
+    }
+  } catch (err) {
+    // Ignore transient polling errors
+  }
 }

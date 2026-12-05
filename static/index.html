@@ -62,6 +62,37 @@
           </div>
         </div>
 
+        <!-- Arduino Live Sensors Card -->
+        <div class="input-card arduino-card" id="arduinoCard">
+          <div class="input-card-header">
+            <div class="input-label-group">
+              <span class="vital-icon">🔌</span>
+              <div>
+                <label for="arduinoPortSelect">Arduino Live Sensors</label>
+                <span class="sub-label">DHT11 + 3-Pin Analog Temp (Serial)</span>
+              </div>
+            </div>
+            <span class="vital-badge" id="arduinoStatusBadge">Disconnected</span>
+          </div>
+
+          <div class="arduino-controls-row">
+            <select id="arduinoPortSelect" class="arduino-select" aria-label="Serial Port">
+              <option value="">Select COM Port...</option>
+            </select>
+            <button type="button" class="arduino-btn" onclick="refreshArduinoPorts()" title="Refresh Serial Ports">↻</button>
+            <button type="button" class="arduino-btn arduino-connect-btn" id="arduinoConnectBtn" onclick="toggleArduinoConnection()">Connect</button>
+          </div>
+
+          <div class="arduino-readouts" id="arduinoReadouts" style="display: none;">
+            <span class="arduino-chip" id="arduinoAnalogChip">Analog Temp: --</span>
+            <span class="arduino-chip" id="arduinoDhtChip">DHT11: --</span>
+            <label class="arduino-sync-label">
+              <input type="checkbox" id="arduinoAutoSync" checked>
+              Auto-sync Temp
+            </label>
+          </div>
+        </div>
+
         <form id="vitalsForm" class="vitals-form" onsubmit="handleAnalyzeSubmit(event)">
           <!-- Heart Rate Input -->
           <div class="input-card">

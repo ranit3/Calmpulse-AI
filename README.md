@@ -2,12 +2,13 @@
 
 # 🌿 CalmPulse AI
 
-**An empathetic, local-first AI health companion powered by FastAPI & OpenRouter.**
+**An Arduino-integrated, local-first AI health companion powered by FastAPI & OpenRouter.**
 
-Analyze your **Heart Rate**, **Body Temperature**, and **Symptoms** to get clear, practical **Prevention & Cure** guidance—plus a contextual follow-up chat interface.
+Reads live temperature and humidity from an **Arduino (DHT11 + 3-pin Analog Temperature Sensor)** or manual vitals input, and delivers clear **Prevention & Cure** guidance with a contextual follow-up chat.
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688?style=flat-square&logo=fastapi&logoColor=white)
+![Arduino](https://img.shields.io/badge/Arduino-DHT11%20%2B%20Analog%20Temp-00979D?style=flat-square&logo=arduino&logoColor=white)
 ![OpenRouter](https://img.shields.io/badge/OpenRouter-LLM%20API-6366F1?style=flat-square)
 
 </div>
@@ -16,6 +17,7 @@ Analyze your **Heart Rate**, **Body Temperature**, and **Symptoms** to get clear
 
 ## ✨ Features
 
+- **🔌 Live Arduino Sensor Bridge** — Streams real-time readings over USB Serial (`9600` baud) from a **DHT11** (ambient temp & humidity) and a **3-pin Analog Temperature Sensor** (LM35 / TMP36) directly into the web UI with one-click port selection and auto-sync.
 - **🩺 Vitals & Symptom Analysis** — Submit Heart Rate (BPM), Body Temperature (°F or °C), and symptoms for structured guidance:
   1. What your vitals and symptoms mean in plain language
   2. Practical cure & relief methods you can do right away
@@ -27,9 +29,31 @@ Analyze your **Heart Rate**, **Body Temperature**, and **Symptoms** to get clear
 
 ---
 
+## 🔌 Arduino Hardware Setup
+
+### Wiring Pinout
+
+| Component | Sensor Pin | Arduino Pin | Notes |
+| :--- | :--- | :--- | :--- |
+| **DHT11 (3-pin)** | `VCC` | `5V` | Power |
+| | `GND` | `GND` | Ground |
+| | `DATA` / `OUT` | `D2` | Digital pin 2 |
+| **Analog Temp Sensor (3-pin, LM35 / TMP36)** | `VCC` | `5V` | Power |
+| | `GND` | `GND` | Ground |
+| | `OUT` / `SIG` | `A0` | Analog pin `A0` (set `IS_TMP36` in sketch if using TMP36) |
+
+### Flashing the Sketch
+1. Open [`arduino/calmpulse_sensors/calmpulse_sensors.ino`](arduino/calmpulse_sensors/calmpulse_sensors.ino) in the **Arduino IDE**.
+2. Install **DHT sensor library** (by Adafruit) and **Adafruit Unified Sensor** via **Sketch → Include Library → Manage Libraries**.
+3. Select your board and COM port, then click **Upload**.
+4. Close the Arduino Serial Monitor so the COM port is free for CalmPulse AI.
+
+---
+
 ## 🛠️ Tech Stack
 
-- **Backend:** FastAPI, Uvicorn, Pydantic, `python-dotenv`, `requests`
+- **Hardware:** Arduino Uno/Nano, DHT11 (3-pin), Analog Temperature Sensor (3-pin LM35/TMP36)
+- **Backend:** FastAPI, Uvicorn, Pydantic, `pyserial`, `python-dotenv`, `requests`
 - **Frontend:** Vanilla HTML, CSS, JavaScript (`static/`)
 - **AI Provider:** OpenRouter API (default: `inclusionai/ling-3.0-flash-vl:free`)
 
@@ -67,7 +91,7 @@ OPENROUTER_MODEL=inclusionai/ling-3.0-flash-vl:free
   python main.py
   ```
 
-Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)** in your browser.
+Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)** in your browser, select your Arduino COM port in the **Arduino Live Sensors** card, and click **Connect**.
 
 ---
 
@@ -79,6 +103,10 @@ Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)** in your browser.
 | `GET` | `/api/status` | Returns server status and active model |
 | `POST` | `/api/analyze` | Analyzes heart rate, temperature, and symptoms |
 | `POST` | `/api/chat` | Handles follow-up chat messages with vitals context |
+| `GET` | `/api/arduino/ports` | Lists available USB Serial / COM ports |
+| `POST` | `/api/arduino/connect` | Connects to an Arduino serial port (`port`, `baudrate`) |
+| `POST` | `/api/arduino/disconnect` | Disconnects the active Arduino serial stream |
+| `GET` | `/api/arduino/latest` | Returns latest Arduino DHT11 & analog temp readings |
 
 ---
 
@@ -86,13 +114,16 @@ Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)** in your browser.
 
 ```text
 Calmpulse-AI/
-├── main.py              # FastAPI server & OpenRouter integration
-├── requirements.txt     # Python dependencies
-├── .env.example         # Environment variable template
-├── .gitignore           # Excludes .env, __pycache__, etc.
-├── run.bat              # Windows batch launcher
-├── run.ps1              # PowerShell launcher
-└── static/              # Frontend assets (index.html, app.js, style.css)
+├── arduino/
+│   └── calmpulse_sensors/
+│       └── calmpulse_sensors.ino   # Arduino sketch (DHT11 + 3-pin Analog Temp)
+├── main.py                         # FastAPI server, Serial bridge & OpenRouter API
+├── requirements.txt                # Python dependencies
+├── .env.example                    # Environment variable template
+├── .gitignore                      # Excludes .env, __pycache__, etc.
+├── run.bat                         # Windows batch launcher
+├── run.ps1                         # PowerShell launcher
+└── static/                         # Frontend assets (index.html, app.js, style.css)
 ```
 
 ---

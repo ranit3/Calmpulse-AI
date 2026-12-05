@@ -1,5 +1,8 @@
 import os
+import json
+import time
 import logging
+import threading
 from typing import List, Optional, Dict, Any
 from pathlib import Path
 
@@ -10,6 +13,14 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 import requests
+
+try:
+    import serial
+    import serial.tools.list_ports
+    SERIAL_AVAILABLE = True
+except ImportError:
+    serial = None
+    SERIAL_AVAILABLE = False
 
 load_dotenv()
 
@@ -147,6 +158,124 @@ def chat_followup(data: ChatRequest):
 
     reply = query_llm(messages)
     return {"success": True, "reply": reply}
+
+
+# --- Arduino Serial Sensor Integration ---
+class ArduinoConnectRequest(BaseModel):
+    port: str = Field(..., description="Serial port name, e.g. COM3 or /dev/ttyUSB0")
+    baudrate: int = Field(default=9600, description="Serial baud rate")
+
+
+class ArduinoSerialManager:
+    """Thread-safe serial reader for Arduino DHT11 + Analog Temperature JSON stream."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._serial = None
+        self._thread: Optional[threading.Thread] = None
+        self._running = False
+        self._port: Optional[str] = None
+        self._latest: Dict[str, Any] = {}
+        self._error: Optional[str] = None
+
+    def connect(self, port: str, baudrate: int = 9600) -> Dict[str, Any]:
+        if not SERIAL_AVAILABLE:
+            raise HTTPException(
+                status_code=500,
+                detail="pyserial is not installed. Run: pip install pyserial"
+            )
+        self.disconnect()
+        try:
+            ser = serial.Serial(port, baudrate=baudrate, timeout=1)
+        except Exception as e:
+            with self._lock:
+                self._error = str(e)
+            raise HTTPException(status_code=400, detail=f"Failed to open {port}: {e}")
+
+        with self._lock:
+            self._serial = ser
+            self._port = port
+            self._running = True
+            self._error = None
+            self._latest = {}
+
+        self._thread = threading.Thread(target=self._read_loop, daemon=True)
+        self._thread.start()
+        return {"connected": True, "port": port, "baudrate": baudrate}
+
+    def disconnect(self) -> Dict[str, Any]:
+        with self._lock:
+            self._running = False
+            ser = self._serial
+            self._serial = None
+            self._port = None
+        if ser is not None:
+            try:
+                ser.close()
+            except Exception:
+                pass
+        return {"connected": False}
+
+    def _read_loop(self):
+        while True:
+            with self._lock:
+                if not self._running or self._serial is None:
+                    break
+                ser = self._serial
+            try:
+                raw = ser.readline().decode("utf-8", errors="ignore").strip()
+                if raw.startswith("{") and raw.endswith("}"):
+                    data = json.loads(raw)
+                    data["timestamp"] = time.time()
+                    with self._lock:
+                        self._latest = data
+                        self._error = None
+            except json.JSONDecodeError:
+                continue
+            except Exception as e:
+                with self._lock:
+                    self._error = str(e)
+                    self._running = False
+                break
+
+    def status(self) -> Dict[str, Any]:
+        with self._lock:
+            return {
+                "serial_available": SERIAL_AVAILABLE,
+                "connected": self._running and self._serial is not None,
+                "port": self._port,
+                "latest": self._latest,
+                "error": self._error,
+            }
+
+
+arduino_manager = ArduinoSerialManager()
+
+
+@app.get("/api/arduino/ports")
+def list_arduino_ports():
+    if not SERIAL_AVAILABLE:
+        return {"serial_available": False, "ports": []}
+    ports = [
+        {"device": p.device, "description": p.description}
+        for p in serial.tools.list_ports.comports()
+    ]
+    return {"serial_available": True, "ports": ports}
+
+
+@app.post("/api/arduino/connect")
+def connect_arduino(req: ArduinoConnectRequest):
+    return arduino_manager.connect(req.port, req.baudrate)
+
+
+@app.post("/api/arduino/disconnect")
+def disconnect_arduino():
+    return arduino_manager.disconnect()
+
+
+@app.get("/api/arduino/latest")
+def get_arduino_latest():
+    return arduino_manager.status()
 
 
 # Mount static frontend
