@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CalmPulse | AI Health & Vitals Chatbot</title>
+  <meta name="description" content="A local health chatbot that processes heart rate, body temperature, and symptoms with free LLM to provide simple prevention and cure methods.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="navbar">
+      <div class="brand">
+        <div class="heart-pulse-icon" id="headerHeartIcon">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>CalmPulse</h1>
+          <span class="brand-subtitle">AI Health & Vitals Companion</span>
+        </div>
+      </div>
+
+      <div class="header-status-area">
+        <div class="status-chip" id="connectionStatusChip">
+          <span class="pulse-dot"></span>
+          <span id="connectionStatusText">Ling 3.0 Flash LLM Online</span>
+        </div>
+        <button type="button" class="reset-header-btn" onclick="resetChat()" title="Start New Reading">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 12a9 9 0 0 1 15.5-6.36L21 8m0-5v5h-5M21 12a9 9 0 0 1-15.5 6.36L3 16m0 5v-5h5"/>
+          </svg>
+          <span>New Check</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="main-layout">
+      <!-- Left: Vitals Input Console -->
+      <section class="vitals-panel">
+        <div class="panel-header">
+          <div class="panel-title-row">
+            <h2>Patient Readings</h2>
+            <span class="badge-hint">Quick Input</span>
+          </div>
+          <p class="panel-desc">Simply enter your heart rate, body temperature, and any symptoms. The AI will process prevention and cure methods.</p>
+        </div>
+
+        <!-- Quick Presets -->
+        <div class="presets-section">
+          <span class="presets-label">Quick test presets:</span>
+          <div class="presets-buttons">
+            <button type="button" class="preset-pill" onclick="applyPreset(72, 98.6, 'F', 'Normal resting, no symptoms')">Normal (72 BPM, 98.6°F)</button>
+            <button type="button" class="preset-pill" onclick="applyPreset(102, 101.0, 'F', 'Fever, headache, and body weakness')">Fever & Headache</button>
+            <button type="button" class="preset-pill" onclick="applyPreset(115, 98.8, 'F', 'Fast heart rate, feeling anxious and fatigued')">High Pulse (115 BPM)</button>
+          </div>
+        </div>
+
+        <form id="vitalsForm" class="vitals-form" onsubmit="handleAnalyzeSubmit(event)">
+          <!-- Heart Rate Input -->
+          <div class="input-card">
+            <div class="input-card-header">
+              <div class="input-label-group">
+                <span class="vital-icon">❤️</span>
+                <div>
+                  <label for="heartRateInput">Heart Rate</label>
+                  <span class="sub-label">Beats per minute (BPM)</span>
+                </div>
+              </div>
+              <span class="vital-badge" id="heartRateBadge">Normal (60-100)</span>
+            </div>
+
+            <div class="number-input-row">
+              <button type="button" class="stepper-btn" onclick="stepValue('heartRateInput', -5)">−</button>
+              <div class="input-wrapper">
+                <input type="number" id="heartRateInput" name="heartRate" value="75" required oninput="updateLiveVitals()">
+                <span class="input-unit">BPM</span>
+              </div>
+              <button type="button" class="stepper-btn" onclick="stepValue('heartRateInput', +5)">+</button>
+            </div>
+          </div>
+
+          <!-- Body Temperature Input -->
+          <div class="input-card">
+            <div class="input-card-header">
+              <div class="input-label-group">
+                <span class="vital-icon">🌡️</span>
+                <div>
+                  <label for="tempInput">Body Temperature</label>
+                  <span class="sub-label">Current reading</span>
+                </div>
+              </div>
+              <span class="vital-badge" id="tempBadge">Normal (97 - 99°F)</span>
+            </div>
+
+            <div class="temp-control-row">
+              <div class="number-input-row flex-grow">
+                <button type="button" class="stepper-btn" onclick="stepValue('tempInput', -0.5)">−</button>
+                <div class="input-wrapper">
+                  <input type="number" id="tempInput" name="temperature" step="0.1" value="98.6" required oninput="updateLiveVitals()">
+                  <span class="input-unit" id="tempUnitDisplay">°F</span>
+                </div>
+                <button type="button" class="stepper-btn" onclick="stepValue('tempInput', +0.5)">+</button>
+              </div>
+
+              <!-- Unit Toggle -->
+              <div class="unit-toggle" id="unitToggle">
+                <button type="button" class="unit-btn active" id="btnFahrenheit" onclick="setTempUnit('F')">°F</button>
+                <button type="button" class="unit-btn" id="btnCelsius" onclick="setTempUnit('C')">°C</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Symptoms Input -->
+          <div class="input-card">
+            <div class="input-card-header">
+              <div class="input-label-group">
+                <span class="vital-icon">📝</span>
+                <div>
+                  <label for="symptomsInput">Any Symptoms?</label>
+                  <span class="sub-label">Leave blank if none</span>
+                </div>
+              </div>
+            </div>
+
+            <textarea id="symptomsInput" rows="3" placeholder="e.g. Headache, feeling warm, coughing, slight nausea..."></textarea>
+
+            <!-- Quick symptom tags -->
+            <div class="quick-symptoms">
+              <span class="chips-label">Click to add:</span>
+              <div class="chips-list">
+                <button type="button" class="chip" onclick="addSymptom('Headache')">+ Headache</button>
+                <button type="button" class="chip" onclick="addSymptom('Fever/Warmth')">+ Fever</button>
+                <button type="button" class="chip" onclick="addSymptom('Fatigue')">+ Fatigue</button>
+                <button type="button" class="chip" onclick="addSymptom('Cough')">+ Cough</button>
+                <button type="button" class="chip" onclick="addSymptom('Dizziness')">+ Dizziness</button>
+                <button type="button" class="chip" onclick="addSymptom('Body ache')">+ Body ache</button>
+                <button type="button" class="chip" onclick="addSymptom('Nausea')">+ Nausea</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Submit Button -->
+          <button type="submit" id="analyzeBtn" class="primary-btn">
+            <span class="btn-sparkle">✨</span>
+            <span id="analyzeBtnText">Process Prevention & Cure Methods</span>
+            <div class="spinner" id="analyzeSpinner" style="display: none;"></div>
+          </button>
+        </form>
+      </section>
+
+      <!-- Right: AI Chatbot & Advice Stream -->
+      <section class="chat-panel">
+        <div class="chat-header">
+          <div class="chat-header-info">
+            <div class="bot-avatar">🌿</div>
+            <div>
+              <h3>CalmPulse AI Chatbot</h3>
+              <p class="model-tag">Powered by Ling 3.0 Flash Free LLM</p>
+            </div>
+          </div>
+
+          <div class="chat-actions">
+            <button type="button" class="secondary-btn-sm" onclick="resetChat()" title="Start New Check">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 12a9 9 0 0 1 15.5-6.36L21 8m0-5v5h-5M21 12a9 9 0 0 1-15.5 6.36L3 16m0 5v-5h5"/>
+              </svg>
+              <span>Reset</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Chat Stream -->
+        <div class="chat-stream" id="chatStream">
+          <!-- Initial Welcome Screen -->
+          <div class="welcome-card" id="welcomeCard">
+            <div class="welcome-icon">🩺</div>
+            <h3>Welcome to CalmPulse</h3>
+            <p>Enter your <strong>Heart Rate</strong>, <strong>Body Temperature</strong>, and any <strong>Symptoms</strong> on the left, then click <strong>"Process Prevention & Cure Methods"</strong>.</p>
+            
+            <div class="feature-highlights">
+              <div class="feature-item">
+                <span class="feature-icon">💊</span>
+                <div>
+                  <strong>Simple Cure & Relief</strong>
+                  <p>Practical home remedies, fluids, rest, and comfort advice.</p>
+                </div>
+              </div>
+              <div class="feature-item">
+                <span class="feature-icon">🛡️</span>
+                <div>
+                  <strong>Clear Prevention Steps</strong>
+                  <p>How to protect yourself and stop symptoms from worsening.</p>
+                </div>
+              </div>
+              <div class="feature-item">
+                <span class="feature-icon">💬</span>
+                <div>
+                  <strong>Conversational Chatbot</strong>
+                  <p>Ask follow-up questions anytime in plain language.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="welcome-disclaimer">
+              ⚠️ <em>Educational wellness guide. For severe symptoms, contact emergency services.</em>
+            </div>
+          </div>
+        </div>
+
+        <!-- Follow-up Suggestions Bar -->
+        <div class="suggestions-bar" id="suggestionsBar" style="display: none;">
+          <span class="suggestions-label">Ask next:</span>
+          <div class="suggestions-list" id="suggestionsList">
+            <button type="button" class="suggestion-chip" onclick="askSuggested('What are the best home remedies right now?')">Home remedies</button>
+            <button type="button" class="suggestion-chip" onclick="askSuggested('What foods or drinks should I have?')">Foods & Drinks</button>
+            <button type="button" class="suggestion-chip" onclick="askSuggested('How can I prevent this from happening again?')">Prevention tips</button>
+            <button type="button" class="suggestion-chip" onclick="askSuggested('When should I see a doctor?')">When to see doctor</button>
+          </div>
+        </div>
+
+        <!-- Chat Input Bar -->
+        <div class="chat-input-container">
+          <form id="chatForm" class="chat-form" onsubmit="handleChatSubmit(event)">
+            <input type="text" id="chatInput" placeholder="Ask any follow-up question..." autocomplete="off" disabled>
+            <button type="submit" id="chatSendBtn" class="chat-send-btn" disabled title="Send message">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+              </svg>
+            </button>
+          </form>
+          <div class="chat-footer-note">
+            <span>Free AI guidance for general wellness information.</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
